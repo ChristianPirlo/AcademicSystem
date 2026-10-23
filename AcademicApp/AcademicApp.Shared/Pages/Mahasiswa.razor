@@ -1,0 +1,589 @@
+﻿@page "/mahasiswa"
+@using System.Net.Http.Json
+@using System.Text.Json.Serialization
+@using System.ComponentModel.DataAnnotations
+@inject HttpClient Http
+
+<PageTitle>Data Mahasiswa</PageTitle>
+
+<div class="container mt-4 mb-5">
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <h1 class="fw-bold mb-1">Data Mahasiswa</h1>
+            <p class="text-muted mb-0">
+                Kelola data mahasiswa dan dosen wali dalam sistem akademik.
+            </p>
+        </div>
+
+        <button class="btn btn-primary"
+                @onclick="BukaForm"
+                disabled="@sedangMenyimpan">
+            + Tambah Mahasiswa
+        </button>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(pesanForm))
+    {
+        <div class="alert @(pesanBerhasil ? "alert-success" : "alert-danger") alert-dismissible">
+            @pesanForm
+            <button type="button"
+                    class="btn-close"
+                    aria-label="Tutup pesan"
+                    @onclick="TutupPesan">
+            </button>
+        </div>
+    }
+
+    @if (tampilForm)
+    {
+        <div class="card shadow-sm mb-4">
+            <div class="card-header bg-white py-3">
+                <h5 class="fw-bold mb-0">
+                    @(modeEdit ? "Edit Data Mahasiswa" : "Tambah Mahasiswa Baru")
+                </h5>
+            </div>
+
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">NIM</label>
+                        <input class="form-control"
+                               @bind="form.Nim"
+                               maxlength="20"
+                               placeholder="Masukkan NIM" />
+                    </div>
+
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">Nama Mahasiswa</label>
+                        <input class="form-control"
+                               @bind="form.NamaMahasiswa"
+                               maxlength="100"
+                               placeholder="Masukkan nama lengkap mahasiswa" />
+                    </div>
+
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">Email</label>
+                        <input class="form-control"
+                               type="email"
+                               @bind="form.Email"
+                               maxlength="100"
+                               placeholder="nama@student.ac.id" />
+                    </div>
+
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">Angkatan</label>
+                        <input class="form-control"
+                               type="number"
+                               min="2020"
+                               max="2026"
+                               @bind="form.Angkatan"
+                               placeholder="Contoh: 2025" />
+                    </div>
+
+                    <div class="col-12 mb-3">
+                        <label class="form-label">Dosen Wali</label>
+                        <select class="form-select" @bind="form.DosenId">
+                            <option value="0">-- Pilih Dosen Wali --</option>
+                            @foreach (var dosen in daftarDosen)
+                            {
+                                <option value="@dosen.DosenId">
+                                    @dosen.NamaDosen - @dosen.Prodi
+                                </option>
+                            }
+                        </select>
+
+                        @if (daftarDosen.Count == 0)
+                        {
+                            <small class="text-danger">
+                                Data dosen belum tersedia. Tambahkan dosen terlebih dahulu.
+                            </small>
+                        }
+                    </div>
+                </div>
+
+                <div class="d-flex flex-wrap gap-2 mt-2">
+                    <button class="btn btn-success"
+                            @onclick="SimpanMahasiswa"
+                            disabled="@sedangMenyimpan">
+                        @(sedangMenyimpan
+                            ? "Menyimpan..."
+                            : modeEdit ? "Simpan Perubahan" : "Simpan")
+                    </button>
+
+                    <button class="btn btn-outline-secondary"
+                            @onclick="TutupForm"
+                            disabled="@sedangMenyimpan">
+                        Batal
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+
+    @if (sedangMemuat)
+    {
+        <div class="card border-0 shadow-sm">
+            <div class="card-body text-center py-5">
+                Memuat data mahasiswa...
+            </div>
+        </div>
+    }
+    else if (!string.IsNullOrWhiteSpace(pesanError))
+    {
+        <div class="alert alert-danger">
+            <strong>Gagal memuat data.</strong>
+            <p class="mb-2">@pesanError</p>
+            <button class="btn btn-sm btn-primary" @onclick="MuatSemuaData">
+                Coba Lagi
+            </button>
+        </div>
+    }
+    else
+    {
+        <div class="row g-3 mb-4">
+            <div class="col-sm-6 col-lg-4">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body">
+                        <p class="text-muted mb-1">Total Mahasiswa</p>
+                        <h2 class="fw-bold mb-0">@daftarMahasiswa.Count</h2>
+                        <small class="text-muted">Data mahasiswa tersimpan</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white border-0 pt-4 px-3 px-md-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                    <div>
+                        <h5 class="fw-bold mb-1">Daftar Mahasiswa</h5>
+                        <small class="text-muted">
+                            @mahasiswaTampil.Count dari @daftarMahasiswa.Count data ditampilkan
+                        </small>
+                    </div>
+
+                    <div class="d-flex flex-wrap gap-2">
+                        <input class="form-control"
+                               style="min-width:250px"
+                               @bind="kataKunci"
+                               placeholder="Cari NIM, nama, email, atau dosen wali..."
+                               aria-label="Cari data mahasiswa" />
+
+                        @if (!string.IsNullOrWhiteSpace(kataKunci))
+                        {
+                            <button class="btn btn-outline-secondary"
+                                    @onclick="BersihkanPencarian">
+                                Reset
+                            </button>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <div class="card-body px-3 px-md-4">
+                @if (mahasiswaTampil.Count == 0)
+                {
+                    <div class="text-center py-5">
+                        <h5 class="fw-bold">Data tidak ditemukan</h5>
+                        <p class="text-muted">
+                            @if (daftarMahasiswa.Count == 0)
+                            {
+                                <span>Belum ada data mahasiswa yang tersimpan.</span>
+                            }
+                            else
+                            {
+                                <span>Coba gunakan kata kunci pencarian yang lain.</span>
+                            }
+                        </p>
+
+                        @if (!string.IsNullOrWhiteSpace(kataKunci))
+                        {
+                            <button class="btn btn-outline-primary"
+                                    @onclick="BersihkanPencarian">
+                                Tampilkan Semua Data
+                            </button>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>ID</th>
+                                    <th>NIM</th>
+                                    <th>Nama Mahasiswa</th>
+                                    <th>Email</th>
+                                    <th>Angkatan</th>
+                                    <th>Dosen Wali</th>
+                                    <th style="min-width:190px">Aksi</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+                                @foreach (var mahasiswa in mahasiswaTampil)
+                                {
+                                    <tr @key="mahasiswa.MahasiswaId">
+                                        <td>@mahasiswa.MahasiswaId</td>
+                                        <td>@mahasiswa.Nim</td>
+                                        <td class="fw-semibold">@mahasiswa.NamaMahasiswa</td>
+                                        <td>@mahasiswa.Email</td>
+                                        <td>
+                                            <span class="badge bg-light text-dark border">
+                                                @mahasiswa.Angkatan
+                                            </span>
+                                        </td>
+                                        <td>@mahasiswa.NamaDosenWali</td>
+                                        <td>
+                                            <button class="btn btn-sm btn-warning"
+                                                    @onclick="() => MulaiEdit(mahasiswa)"
+                                                    disabled="@sedangMenghapus">
+                                                Edit
+                                            </button>
+
+                                            @if (idKonfirmasiHapus == mahasiswa.MahasiswaId)
+                                            {
+                                                <div class="mt-2 p-2 border rounded">
+                                                    <small class="d-block mb-2">
+                                                        Hapus @mahasiswa.NamaMahasiswa?
+                                                    </small>
+
+                                                    <button class="btn btn-sm btn-danger"
+                                                            @onclick="() => HapusMahasiswa(mahasiswa.MahasiswaId)"
+                                                            disabled="@sedangMenghapus">
+                                                        @(sedangMenghapus ? "Menghapus..." : "Ya, Hapus")
+                                                    </button>
+
+                                                    <button class="btn btn-sm btn-secondary ms-1"
+                                                            @onclick="BatalHapus"
+                                                            disabled="@sedangMenghapus">
+                                                        Batal
+                                                    </button>
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <button class="btn btn-sm btn-outline-danger ms-1"
+                                                        @onclick="() => MintaHapus(mahasiswa.MahasiswaId)"
+                                                        disabled="@sedangMenghapus">
+                                                    Hapus
+                                                </button>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private List<MahasiswaDto> daftarMahasiswa = new();
+    private List<DosenDto> daftarDosen = new();
+
+    private bool sedangMemuat = true;
+    private bool tampilForm;
+    private bool modeEdit;
+    private bool sedangMenyimpan;
+    private bool sedangMenghapus;
+    private bool pesanBerhasil;
+
+    private int idKonfirmasiHapus;
+    private string kataKunci = "";
+    private string? pesanError;
+    private string? pesanForm;
+
+    private MahasiswaDto form = new();
+
+    private List<MahasiswaDto> mahasiswaTampil =>
+        daftarMahasiswa.Where(m =>
+            (m.Nim ?? "").Contains(
+                kataKunci.Trim(), StringComparison.OrdinalIgnoreCase) ||
+            (m.NamaMahasiswa ?? "").Contains(
+                kataKunci.Trim(), StringComparison.OrdinalIgnoreCase) ||
+            (m.Email ?? "").Contains(
+                kataKunci.Trim(), StringComparison.OrdinalIgnoreCase) ||
+            (m.NamaDosenWali ?? "").Contains(
+                kataKunci.Trim(), StringComparison.OrdinalIgnoreCase) ||
+            m.Angkatan.ToString().Contains(
+                kataKunci.Trim(), StringComparison.OrdinalIgnoreCase))
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await MuatSemuaData();
+    }
+
+    private async Task MuatSemuaData()
+    {
+        sedangMemuat = true;
+        pesanError = null;
+
+        try
+        {
+            var hasilMahasiswa =
+                await Http.GetFromJsonAsync<List<MahasiswaDto>>(
+                    "api/Mahasiswa");
+
+            var hasilDosen =
+                await Http.GetFromJsonAsync<List<DosenDto>>(
+                    "api/Dosen");
+
+            daftarMahasiswa = hasilMahasiswa ?? new();
+            daftarDosen = hasilDosen ?? new();
+        }
+        catch (Exception ex)
+        {
+            pesanError = $"Gagal mengambil data dari API: {ex.Message}";
+        }
+        finally
+        {
+            sedangMemuat = false;
+        }
+    }
+
+    private void BukaForm()
+    {
+        form = new MahasiswaDto();
+        modeEdit = false;
+        tampilForm = true;
+        pesanForm = null;
+    }
+
+    private void MulaiEdit(MahasiswaDto mahasiswa)
+    {
+        form = new MahasiswaDto
+        {
+            MahasiswaId = mahasiswa.MahasiswaId,
+            Nim = mahasiswa.Nim,
+            NamaMahasiswa = mahasiswa.NamaMahasiswa,
+            Email = mahasiswa.Email,
+            Angkatan = mahasiswa.Angkatan,
+            DosenId = mahasiswa.DosenId
+        };
+
+        modeEdit = true;
+        tampilForm = true;
+        pesanForm = null;
+    }
+
+    private void TutupForm()
+    {
+        tampilForm = false;
+        pesanForm = null;
+    }
+
+    private void TutupPesan()
+    {
+        pesanForm = null;
+    }
+
+    private void BersihkanPencarian()
+    {
+        kataKunci = "";
+    }
+
+    private async Task SimpanMahasiswa()
+    {
+        pesanForm = null;
+        pesanBerhasil = false;
+
+        form.Nim = form.Nim.Trim();
+        form.NamaMahasiswa = form.NamaMahasiswa.Trim();
+        form.Email = form.Email.Trim();
+
+        if (string.IsNullOrWhiteSpace(form.Nim) ||
+            string.IsNullOrWhiteSpace(form.NamaMahasiswa) ||
+            string.IsNullOrWhiteSpace(form.Email))
+        {
+            pesanForm = "NIM, nama, dan email wajib diisi.";
+            return;
+        }
+
+        if (!new EmailAddressAttribute().IsValid(form.Email))
+        {
+            pesanForm = "Format email tidak valid.";
+            return;
+        }
+
+        if (form.Angkatan < 2020 || form.Angkatan > 2026)
+        {
+            pesanForm = "Angkatan harus berada antara 2020 sampai 2026.";
+            return;
+        }
+
+        if (form.DosenId <= 0 ||
+            !daftarDosen.Any(d => d.DosenId == form.DosenId))
+        {
+            pesanForm = "Silakan pilih dosen wali yang valid.";
+            return;
+        }
+
+        sedangMenyimpan = true;
+
+        try
+        {
+            var sedangEdit = modeEdit;
+            HttpResponseMessage response;
+
+            if (sedangEdit)
+            {
+                response = await Http.PutAsJsonAsync(
+                    $"api/Mahasiswa/{form.MahasiswaId}",
+                    new
+                    {
+                        form.MahasiswaId,
+                        form.Nim,
+                        form.NamaMahasiswa,
+                        form.Email,
+                        form.Angkatan,
+                        form.DosenId
+                    });
+            }
+            else
+            {
+                response = await Http.PostAsJsonAsync(
+                    "api/Mahasiswa",
+                    new
+                    {
+                        form.Nim,
+                        form.NamaMahasiswa,
+                        form.Email,
+                        form.Angkatan,
+                        form.DosenId
+                    });
+            }
+
+            if (response.IsSuccessStatusCode)
+            {
+                tampilForm = false;
+                await MuatSemuaData();
+
+                pesanForm = sedangEdit
+                    ? "Data mahasiswa berhasil diperbarui."
+                    : "Data mahasiswa berhasil ditambahkan.";
+
+                pesanBerhasil = true;
+            }
+            else if (response.StatusCode ==
+                     System.Net.HttpStatusCode.Conflict)
+            {
+                pesanForm = "NIM sudah digunakan. Gunakan NIM lain.";
+            }
+            else
+            {
+                var detail = await response.Content.ReadAsStringAsync();
+                pesanForm = $"Gagal menyimpan data. {detail}";
+            }
+        }
+        catch (Exception ex)
+        {
+            pesanForm = $"Gagal terhubung ke API: {ex.Message}";
+        }
+        finally
+        {
+            sedangMenyimpan = false;
+        }
+    }
+
+    private void MintaHapus(int id)
+    {
+        idKonfirmasiHapus = id;
+        pesanForm = null;
+    }
+
+    private void BatalHapus()
+    {
+        idKonfirmasiHapus = 0;
+    }
+
+    private async Task HapusMahasiswa(int id)
+    {
+        sedangMenghapus = true;
+        pesanForm = null;
+        pesanBerhasil = false;
+
+        try
+        {
+            var response =
+                await Http.DeleteAsync($"api/Mahasiswa/{id}");
+
+            if (response.IsSuccessStatusCode)
+            {
+                idKonfirmasiHapus = 0;
+                await MuatSemuaData();
+
+                pesanForm = "Data mahasiswa berhasil dihapus.";
+                pesanBerhasil = true;
+            }
+            else if (response.StatusCode ==
+                     System.Net.HttpStatusCode.NotFound)
+            {
+                idKonfirmasiHapus = 0;
+                await MuatSemuaData();
+                pesanForm = "Data mahasiswa tidak ditemukan.";
+            }
+            else
+            {
+                var detail = await response.Content.ReadAsStringAsync();
+                pesanForm = $"Gagal menghapus data. {detail}";
+            }
+        }
+        catch (Exception ex)
+        {
+            pesanForm = $"Gagal terhubung ke API: {ex.Message}";
+        }
+        finally
+        {
+            sedangMenghapus = false;
+        }
+    }
+
+    public class MahasiswaDto
+    {
+        [JsonPropertyName("mahasiswaId")]
+        public int MahasiswaId { get; set; }
+
+        [JsonPropertyName("nim")]
+        public string Nim { get; set; } = "";
+
+        [JsonPropertyName("namaMahasiswa")]
+        public string NamaMahasiswa { get; set; } = "";
+
+        [JsonPropertyName("email")]
+        public string Email { get; set; } = "";
+
+        [JsonPropertyName("angkatan")]
+        public int Angkatan { get; set; } = 2026;
+
+        [JsonPropertyName("dosenId")]
+        public int DosenId { get; set; }
+
+        [JsonPropertyName("namaDosenWali")]
+        public string NamaDosenWali { get; set; } = "";
+    }
+
+    public class DosenDto
+    {
+        [JsonPropertyName("dosenId")]
+        public int DosenId { get; set; }
+
+        [JsonPropertyName("nidn")]
+        public string Nidn { get; set; } = "";
+
+        [JsonPropertyName("namaDosen")]
+        public string NamaDosen { get; set; } = "";
+
+        [JsonPropertyName("email")]
+        public string Email { get; set; } = "";
+
+        [JsonPropertyName("prodi")]
+        public string Prodi { get; set; } = "";
+    }
+}

@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="AcademicApi/AcademicApi.csproj" />
+  <Project Path="AcademicApp/AcademicApp.Shared/AcademicApp.Shared.csproj" Id="c179e4c0-3263-4dd7-ae55-20b820cb8732" />
+  <Project Path="AcademicApp/AcademicApp.Web/AcademicApp.Web.csproj" Id="d08a1531-ecaf-4819-92f4-846631f8fc92" />
+  <Project Path="AcademicApp/AcademicApp/AcademicApp.csproj" Id="ea0193aa-08a1-4739-9709-91785bd8dfda">
+    <Deploy Solution="Debug|*" />
+  </Project>
+</Solution>

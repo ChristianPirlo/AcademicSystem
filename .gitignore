@@ -1,0 +1,16 @@
+# File hasil build .NET
+**/bin/
+**/obj/
+.vs/
+*.user
+*.suo
+*.log
+TestResults/
+**/academic.db-shm
+**/academic.db-wal
+**/publish/
+.env
+.env.*
+!.env.example
+secrets.json
+*.csproj.user
