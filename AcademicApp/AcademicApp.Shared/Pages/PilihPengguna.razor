@@ -1,0 +1,129 @@
+@page "/pilih-pengguna"
+
+<PageTitle>Pilih Pengguna</PageTitle>
+
+<div class="container">
+    <div class="header">
+        <h1>AcademicSys</h1>
+        <p>Sistem Perwalian Akademik</p>
+    </div>
+
+    <div class="content">
+        <h2>Selamat Datang</h2>
+        <p>Silakan pilih peran untuk melanjutkan.</p>
+
+        <div class="role-container">
+            <a href="/mahasiswa-dashboard" class="role-card">
+                <div class="role-icon">🎓</div>
+                <h3>Mahasiswa</h3>
+                <p>Lihat jadwal dosen wali dan ajukan konsultasi akademik.</p>
+                <span>Masuk sebagai Mahasiswa →</span>
+            </a>
+
+            <a href="/dosen-dashboard" class="role-card">
+                <div class="role-icon">👨‍🏫</div>
+                <h3>Dosen</h3>
+                <p>Kelola jadwal dan proses pengajuan konsultasi mahasiswa.</p>
+                <span>Masuk sebagai Dosen →</span>
+            </a>
+        </div>
+    </div>
+
+    <footer>
+        AcademicSys © 2026
+    </footer>
+</div>
+
+<style>
+    .container {
+        min-height: 85vh;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        align-items: center;
+        background: #f4f7fb;
+        padding: 35px 20px;
+        font-family: Arial, sans-serif;
+    }
+
+    .header {
+        text-align: center;
+    }
+
+        .header h1 {
+            color: #1d4ed8;
+            margin-bottom: 5px;
+        }
+
+        .header p, .content > p {
+            color: #64748b;
+        }
+
+    .content {
+        width: 100%;
+        max-width: 850px;
+        text-align: center;
+    }
+
+        .content h2 {
+            color: #172554;
+            font-size: 30px;
+        }
+
+    .role-container {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 25px;
+        margin-top: 35px;
+    }
+
+    .role-card {
+        background: white;
+        padding: 35px 25px;
+        border-radius: 16px;
+        border: 1px solid #e2e8f0;
+        text-decoration: none;
+        color: #1e293b;
+        transition: .2s;
+    }
+
+        .role-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 25px #00000012;
+        }
+
+    .role-icon {
+        font-size: 48px;
+        margin-bottom: 15px;
+    }
+
+    .role-card h3 {
+        color: #1d4ed8;
+        font-size: 22px;
+    }
+
+    .role-card p {
+        color: #64748b;
+        line-height: 1.6;
+        min-height: 50px;
+    }
+
+    .role-card span {
+        display: inline-block;
+        margin-top: 15px;
+        color: #2563eb;
+        font-weight: bold;
+        font-size: 13px;
+    }
+
+    footer {
+        color: #94a3b8;
+        font-size: 12px;
+    }
+
+    @@media (max-width: 600px) {
+        .role-container {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>

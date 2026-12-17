@@ -1,0 +1,1326 @@
+﻿@page "/mahasiswa-dashboard"
+@using System.Net.Http.Json
+@using System.Linq
+@using AcademicApp.Shared.Services
+@inject HttpClient Http
+@inject ILocationService LocationService
+@inject IOfflineDatabase OfflineDb
+
+<PageTitle>Dashboard Mahasiswa</PageTitle>
+
+<div class="dashboard">
+    <header class="header">
+        <div>
+            <h1>AcademicSys</h1>
+            <p>Sistem Perwalian Akademik</p>
+        </div>
+        <a href="/pilih-pengguna" class="logout">Ganti Pengguna</a>
+    </header>
+
+    <main class="content">
+        <h2>Dashboard Mahasiswa</h2>
+        <p class="subtitle">Sistem konsultasi akademik mahasiswa.</p>
+
+        <div class="connection-indicator @KelasKoneksi">
+            <span class="connection-dot"></span>
+            Koneksi: @statusKoneksi
+        </div>
+
+        @if (loading)
+        {
+            <p>Memuat data mahasiswa...</p>
+        }
+        else if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="alert">@errorMessage</div>
+            <button @onclick="MuatMahasiswa">Coba Lagi</button>
+        }
+        else
+        {
+            <section class="panel">
+                <h3>Pilih Identitas Mahasiswa</h3>
+
+                <select class="form-control" @onchange="PilihMahasiswa">
+                    <option value="">-- Pilih Mahasiswa --</option>
+                    @foreach (var m in daftarMahasiswa)
+                    {
+                        <option value="@m.MahasiswaId"
+                                selected="@(mahasiswaTerpilih?.MahasiswaId == m.MahasiswaId)">
+                            @m.NamaMahasiswa (@m.Nim)
+                        </option>
+                    }
+                </select>
+            </section>
+
+            @if (mahasiswaTerpilih != null)
+            {
+                <section class="panel">
+                    <h3>Profil Mahasiswa</h3>
+
+                    <div class="profile-grid">
+                        <div>
+                            <small>Nama Mahasiswa</small>
+                            <strong>@mahasiswaTerpilih.NamaMahasiswa</strong>
+                        </div>
+                        <div>
+                            <small>NIM</small>
+                            <strong>@mahasiswaTerpilih.Nim</strong>
+                        </div>
+                        <div>
+                            <small>Email</small>
+                            <strong>@mahasiswaTerpilih.Email</strong>
+                        </div>
+                        <div>
+                            <small>Angkatan</small>
+                            <strong>@mahasiswaTerpilih.Angkatan</strong>
+                        </div>
+                        <div>
+                            <small>Dosen Wali</small>
+                            <strong>@mahasiswaTerpilih.NamaDosenWali</strong>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- JADWAL KONSULTASI -->
+                <section class="panel">
+                    <div class="section-heading">
+                        <h3>Jadwal Konsultasi Tersedia</h3>
+                        <button class="refresh-button" @onclick="MuatJadwal">
+                            Muat Ulang
+                        </button>
+                    </div>
+
+                    @if (loadingJadwal)
+                    {
+                        <p>Memuat jadwal...</p>
+                    }
+                    else if (!string.IsNullOrEmpty(errorJadwal))
+                    {
+                        <p class="error">@errorJadwal</p>
+                    }
+                    else if (daftarJadwal.Count == 0)
+                    {
+                        <p class="empty">Belum ada jadwal tersedia.</p>
+                    }
+                    else
+                    {
+                        <div class="table-container">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Tanggal</th>
+                                        <th>Waktu</th>
+                                        <th>Metode</th>
+                                        <th>Lokasi</th>
+                                        <th>Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var j in daftarJadwal)
+                                    {
+                                        <tr>
+                                            <td>@j.Tanggal.ToString("dd/MM/yyyy")</td>
+                                            <td>@j.JamMulai.ToString("HH:mm") - @j.JamSelesai.ToString("HH:mm")</td>
+                                            <td>@j.Metode</td>
+                                            <td>@(j.Lokasi ?? "-")</td>
+                                            <td>
+                                                <button class="choose-button"
+                                                        @onclick="() => PilihJadwal(j)">
+                                                    Pilih Jadwal
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </section>
+
+                <!-- FORM PENGAJUAN -->
+                @if (jadwalTerpilih != null)
+                {
+                    <section class="panel">
+                        <h3>Formulir Pengajuan Konsultasi</h3>
+
+                        <div class="selected-info">
+                            <p><strong>Tanggal:</strong> @jadwalTerpilih.Tanggal.ToString("dd/MM/yyyy")</p>
+                            <p><strong>Waktu:</strong> @jadwalTerpilih.JamMulai.ToString("HH:mm") - @jadwalTerpilih.JamSelesai.ToString("HH:mm")</p>
+                            <p><strong>Metode:</strong> @jadwalTerpilih.Metode</p>
+                            <p><strong>Lokasi:</strong> @(jadwalTerpilih.Lokasi ?? "-")</p>
+                        </div>
+
+                        <label>Topik Konsultasi</label>
+                        <input class="form-control"
+                               maxlength="150"
+                               @bind="topik"
+                               placeholder="Masukkan topik konsultasi" />
+
+                        <label>Deskripsi</label>
+                        <textarea class="form-control textarea"
+                                  maxlength="1000"
+                                  @bind="deskripsi"
+                                  placeholder="Jelaskan hal yang ingin dikonsultasikan">
+                        </textarea>
+
+                        @if (!string.IsNullOrEmpty(pesanPengajuan))
+                        {
+                            <div class="alert">@pesanPengajuan</div>
+                        }
+
+                        <div class="form-actions">
+                            <button class="cancel-button" @onclick="TutupForm">
+                                Batal
+                            </button>
+
+                            <button class="submit-button"
+                                    disabled="@sedangMengirim"
+                                    @onclick="AjukanKonsultasi">
+                                @(sedangMengirim
+                                    ? "Memproses..."
+                                    : statusKoneksi == "Offline"
+                                        ? "Simpan Draft Offline"
+                                        : "Kirim Pengajuan")
+                            </button>
+                        </div>
+                    </section>
+                }
+
+                <!-- DRAFT OFFLINE -->
+                <section class="panel">
+                    <div class="section-heading">
+                        <h3>Draft Konsultasi Offline</h3>
+                        <button class="refresh-button" @onclick="MuatDraft">
+                            Muat Ulang
+                        </button>
+                    </div>
+
+                    @if (!string.IsNullOrEmpty(pesanSinkronisasi))
+                    {
+                        <p class="success-text">@pesanSinkronisasi</p>
+                    }
+
+                    @if (sedangSinkronisasiDraft)
+                    {
+                        <p>Sinkronisasi draft sedang berlangsung...</p>
+                    }
+
+                    @if (daftarDraft.Count == 0)
+                    {
+                        <p class="empty">Belum ada draft konsultasi.</p>
+                    }
+                    else
+                    {
+                        @foreach (var draft in daftarDraft)
+                        {
+                            <div class="history-item">
+                                <div class="history-content">
+                                    <strong>@draft.Topik</strong>
+                                    <p>@draft.Deskripsi</p>
+                                    <p>Jadwal ID: @draft.JadwalKonsultasiId</p>
+                                    <p>Disimpan: @draft.TanggalDisimpan</p>
+                                    <span class="status">Menunggu dikirim</span>
+                                </div>
+                            </div>
+                        }
+                    }
+                </section>
+
+                <!-- RIWAYAT KONSULTASI -->
+                <section class="panel">
+                    <div class="section-heading">
+                        <h3>Riwayat Konsultasi</h3>
+                        <button class="refresh-button" @onclick="MuatRiwayat">
+                            Muat Ulang
+                        </button>
+                    </div>
+
+                    @if (loadingRiwayat)
+                    {
+                        <p>Memuat riwayat konsultasi...</p>
+                    }
+                    else if (!string.IsNullOrEmpty(errorRiwayat))
+                    {
+                        <p class="error">@errorRiwayat</p>
+                    }
+                    else if (daftarRiwayat.Count == 0)
+                    {
+                        <p class="empty">Belum ada riwayat konsultasi.</p>
+                    }
+                    else
+                    {
+                        <div class="history-list">
+                            @foreach (var r in daftarRiwayat)
+                            {
+                                <div class="history-item">
+                                    <div class="history-content">
+                                        <strong>@r.Topik</strong>
+                                        <p>@r.Tanggal.ToString("dd/MM/yyyy") | @r.JamMulai.ToString("HH:mm") - @r.JamSelesai.ToString("HH:mm")</p>
+                                        <p>Metode: @r.Metode</p>
+                                        <p>Lokasi: @(r.Lokasi ?? "-")</p>
+                                        <p>@r.Deskripsi</p>
+
+                                        @if (!string.IsNullOrEmpty(r.AlasanPenolakan))
+                                        {
+                                            <p class="error">
+                                                Alasan penolakan: @r.AlasanPenolakan
+                                            </p>
+                                        }
+
+                                        @if (!string.IsNullOrEmpty(r.CatatanDosen))
+                                        {
+                                            <p>Catatan dosen: @r.CatatanDosen</p>
+                                        }
+
+                                        @if (r.WaktuCheckIn.HasValue)
+                                        {
+                                            <div class="checkin-success">
+                                                <strong>Check-in berhasil</strong>
+                                                <p>Waktu: @r.WaktuCheckIn.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss")</p>
+                                                <p>Latitude: @r.LatitudeCheckIn</p>
+                                                <p>Longitude: @r.LongitudeCheckIn</p>
+                                                <p>Akurasi: @r.AkurasiLokasi meter</p>
+                                            </div>
+                                        }
+                                        else if (r.StatusKonsultasi == "Disetujui"
+                                                 && r.Metode == "TatapMuka")
+                                        {
+                                            <div class="checkin-area">
+                                                <p class="checkin-info">
+                                                    Silakan lakukan check-in saat sudah berada
+                                                    dalam waktu check-in yang diizinkan.
+                                                </p>
+
+                                                @if (!string.IsNullOrEmpty(pesanCheckIn)
+                                                    && idPesanCheckIn == r.KonsultasiId)
+                                                {
+                                                    <p class="@(checkInBerhasil ? "success-text" : "error")">
+                                                        @pesanCheckIn
+                                                    </p>
+                                                }
+
+                                                <button class="checkin-button"
+                                                        disabled="@sedangCheckIn"
+                                                        @onclick="() => CheckInLokasi(r)">
+                                                    @(sedangCheckIn && idCheckInAktif == r.KonsultasiId
+                                                        ? "Mengambil lokasi..."
+                                                        : "Check-in Lokasi GPS")
+                                                </button>
+                                            </div>
+                                        }
+                                    </div>
+
+                                    <span class="status">@r.StatusKonsultasi</span>
+                                </div>
+                            }
+                        </div>
+                    }
+                </section>
+            }
+        }
+    </main>
+</div>
+
+<style>
+    .dashboard {
+        min-height: 100vh;
+        background: #f4f7fb;
+        font-family: Arial, sans-serif;
+    }
+
+    .header {
+        background: white;
+        padding: 20px 5%;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 1px solid #e2e8f0;
+    }
+
+        .header h1 {
+            color: #1d4ed8;
+            margin: 0;
+        }
+
+        .header p, .subtitle {
+            color: #64748b;
+        }
+
+    .logout {
+        text-decoration: none;
+        color: #2563eb;
+        font-weight: bold;
+    }
+
+    .content {
+        max-width: 1000px;
+        margin: auto;
+        padding: 35px 20px;
+    }
+
+        .content h2 {
+            color: #172554;
+        }
+
+    .panel {
+        background: white;
+        padding: 25px;
+        margin-bottom: 20px;
+        border-radius: 12px;
+        border: 1px solid #e2e8f0;
+    }
+
+        .panel h3 {
+            color: #1e293b;
+            margin-top: 0;
+        }
+
+    .form-control {
+        box-sizing: border-box;
+        width: 100%;
+        padding: 12px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        font-size: 14px;
+        margin: 8px 0 18px;
+    }
+
+    .textarea {
+        min-height: 110px;
+        resize: vertical;
+    }
+
+    .profile-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 22px;
+    }
+
+        .profile-grid div {
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+        }
+
+        .profile-grid small {
+            color: #64748b;
+        }
+
+        .profile-grid strong {
+            color: #1e293b;
+        }
+
+    .section-heading {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .table-container {
+        overflow-x: auto;
+    }
+
+    table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14px;
+    }
+
+    th, td {
+        padding: 13px;
+        text-align: left;
+        border-bottom: 1px solid #e2e8f0;
+        white-space: nowrap;
+    }
+
+    th {
+        background: #f8fafc;
+        color: #475569;
+    }
+
+    button {
+        cursor: pointer;
+        border: none;
+        border-radius: 7px;
+        padding: 10px 14px;
+    }
+
+        button:disabled {
+            opacity: .6;
+            cursor: not-allowed;
+        }
+
+    .refresh-button, .choose-button, .submit-button {
+        background: #2563eb;
+        color: white;
+    }
+
+    .cancel-button {
+        background: #e2e8f0;
+        color: #334155;
+    }
+
+    .form-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 10px;
+    }
+
+    .selected-info {
+        background: #eff6ff;
+        padding: 12px 18px;
+        border-radius: 8px;
+        margin-bottom: 20px;
+    }
+
+        .selected-info p {
+            margin: 7px 0;
+        }
+
+    .history-item {
+        display: flex;
+        justify-content: space-between;
+        gap: 15px;
+        padding: 16px 0;
+        border-bottom: 1px solid #e2e8f0;
+    }
+
+    .history-content {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .history-item p {
+        color: #64748b;
+        font-size: 14px;
+    }
+
+    .status {
+        background: #eff6ff;
+        color: #1d4ed8;
+        padding: 7px 10px;
+        border-radius: 20px;
+        height: fit-content;
+        white-space: nowrap;
+        font-size: 12px;
+    }
+
+    .alert {
+        background: #fee2e2;
+        color: #991b1b;
+        padding: 12px;
+        border-radius: 8px;
+        margin: 12px 0;
+    }
+
+    .error {
+        color: #dc2626;
+    }
+
+    .success-text {
+        color: #15803d;
+    }
+
+    .empty {
+        color: #64748b;
+    }
+
+    .checkin-area {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 14px;
+        margin-top: 12px;
+    }
+
+    .checkin-info {
+        font-size: 13px;
+    }
+
+    .checkin-button {
+        background: #15803d;
+        color: white;
+        margin-top: 8px;
+    }
+
+    .checkin-success {
+        background: #f0fdf4;
+        border: 1px solid #bbf7d0;
+        border-radius: 8px;
+        padding: 12px;
+        margin-top: 12px;
+    }
+
+        .checkin-success strong {
+            color: #15803d;
+        }
+
+    .connection-indicator {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 12px;
+        margin: 8px 0 20px;
+        border-radius: 20px;
+        font-size: 13px;
+        font-weight: bold;
+    }
+
+    .connection-dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: currentColor;
+    }
+
+    .online {
+        background: #dcfce7;
+        color: #15803d;
+    }
+
+    .offline {
+        background: #fee2e2;
+        color: #b91c1c;
+    }
+
+    .checking {
+        background: #f1f5f9;
+        color: #475569;
+    }
+
+    @@media (max-width: 600px) {
+        .profile-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .history-item {
+            flex-direction: column;
+        }
+
+        .section-heading {
+            align-items: flex-start;
+        }
+    }
+</style>
+
+@code {
+    private List<MahasiswaItem> daftarMahasiswa = new();
+    private MahasiswaItem? mahasiswaTerpilih;
+
+    private List<JadwalItem> daftarJadwal = new();
+    private JadwalItem? jadwalTerpilih;
+
+    private List<RiwayatItem> daftarRiwayat = new();
+    private List<OfflineDraft> daftarDraft = new();
+
+    private bool loading = true;
+    private bool loadingJadwal;
+    private bool loadingRiwayat;
+    private bool sedangMengirim;
+    private bool sedangCheckIn;
+    private bool checkInBerhasil;
+    private bool sedangSinkronisasiDraft;
+
+    private int idCheckInAktif;
+    private int idPesanCheckIn;
+
+    private string errorMessage = "";
+    private string errorJadwal = "";
+    private string errorRiwayat = "";
+    private string pesanPengajuan = "";
+    private string pesanCheckIn = "";
+    private string pesanSinkronisasi = "";
+
+    private string topik = "";
+    private string deskripsi = "";
+
+    private string statusKoneksi = "Memeriksa koneksi...";
+
+    private string KelasKoneksi =>
+        statusKoneksi == "Online" ? "online" :
+        statusKoneksi == "Offline" ? "offline" : "checking";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await MuatMahasiswa();
+    }
+
+    // =====================================
+    // MEMUAT DATA MAHASISWA
+    // =====================================
+
+    private async Task MuatMahasiswa()
+    {
+        loading = true;
+        errorMessage = "";
+
+        try
+        {
+            using var cts = new CancellationTokenSource(
+                TimeSpan.FromSeconds(5));
+
+            daftarMahasiswa =
+                await Http.GetFromJsonAsync<List<MahasiswaItem>>(
+                    "api/Mahasiswa",
+                    cts.Token) ?? new();
+
+            statusKoneksi = "Online";
+
+            foreach (var item in daftarMahasiswa)
+            {
+                await OfflineDb.SimpanMahasiswaAsync(
+                    new OfflineMahasiswa
+                    {
+                        MahasiswaId = item.MahasiswaId,
+                        Nim = item.Nim,
+                        NamaMahasiswa = item.NamaMahasiswa,
+                        Email = item.Email,
+                        Angkatan = item.Angkatan,
+                        DosenId = item.DosenId,
+                        NamaDosenWali = item.NamaDosenWali ?? ""
+                    });
+            }
+        }
+        catch (Exception ex)
+        {
+            statusKoneksi = "Offline";
+
+            Console.WriteLine(
+                "Gagal mengambil mahasiswa online: " + ex.Message);
+
+            try
+            {
+                var dataOffline = await OfflineDb.AmbilMahasiswaAsync();
+
+                daftarMahasiswa = dataOffline.Select(item => new MahasiswaItem
+                {
+                    MahasiswaId = item.MahasiswaId,
+                    Nim = item.Nim,
+                    NamaMahasiswa = item.NamaMahasiswa,
+                    Email = item.Email,
+                    Angkatan = item.Angkatan,
+                    DosenId = item.DosenId,
+                    NamaDosenWali = item.NamaDosenWali
+                }).ToList();
+
+                if (daftarMahasiswa.Count == 0)
+                {
+                    errorMessage =
+                        "Belum ada data mahasiswa tersimpan secara offline.";
+                }
+            }
+            catch (Exception exOffline)
+            {
+                errorMessage =
+                    "Gagal mengambil data mahasiswa offline: " +
+                    exOffline.Message;
+            }
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    // =====================================
+    // MEMILIH MAHASISWA
+    // =====================================
+
+    private async Task PilihMahasiswa(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out int id))
+        {
+            mahasiswaTerpilih = daftarMahasiswa
+                .FirstOrDefault(m => m.MahasiswaId == id);
+
+            jadwalTerpilih = null;
+            daftarJadwal.Clear();
+            daftarRiwayat.Clear();
+            daftarDraft.Clear();
+            pesanSinkronisasi = "";
+
+            await MuatJadwal();
+            await MuatRiwayat();
+            await MuatDraft();
+        }
+        else
+        {
+            mahasiswaTerpilih = null;
+            jadwalTerpilih = null;
+            daftarJadwal.Clear();
+            daftarRiwayat.Clear();
+            daftarDraft.Clear();
+            pesanSinkronisasi = "";
+        }
+    }
+
+    // =====================================
+    // MEMUAT JADWAL ONLINE DAN OFFLINE
+    // =====================================
+
+    private async Task MuatJadwal()
+    {
+        if (mahasiswaTerpilih == null)
+            return;
+
+        loadingJadwal = true;
+        errorJadwal = "";
+
+        try
+        {
+            using var cts = new CancellationTokenSource(
+                TimeSpan.FromSeconds(5));
+
+            var dataOnline =
+                await Http.GetFromJsonAsync<List<JadwalItem>>(
+                    $"api/JadwalKonsultasi/dosen/{mahasiswaTerpilih.DosenId}/tersedia",
+                    cts.Token) ?? new();
+
+            statusKoneksi = "Online";
+            daftarJadwal = dataOnline;
+
+            foreach (var j in dataOnline)
+            {
+                await OfflineDb.SimpanJadwalAsync(
+                    new OfflineJadwal
+                    {
+                        JadwalKonsultasiId = j.JadwalKonsultasiId,
+                        DosenId = j.DosenId,
+                        NamaDosen = j.NamaDosen ?? "",
+                        Tanggal = j.Tanggal.ToString("yyyy-MM-dd"),
+                        JamMulai = j.JamMulai.ToString("HH:mm"),
+                        JamSelesai = j.JamSelesai.ToString("HH:mm"),
+                        Metode = j.Metode,
+                        Lokasi = j.Lokasi ?? "",
+                        Keterangan = j.Keterangan ?? "",
+                        StatusJadwal = j.StatusJadwal
+                    });
+            }
+        }
+        catch (Exception ex)
+        {
+            statusKoneksi = "Offline";
+
+            Console.WriteLine(
+                "Jadwal API tidak tersedia: " + ex.Message);
+
+            try
+            {
+                var dataOffline =
+                    await OfflineDb.AmbilJadwalAsync(
+                        mahasiswaTerpilih.DosenId);
+
+                daftarJadwal = dataOffline
+                    .Where(j =>
+                        j.StatusJadwal == "Tersedia" &&
+                        DateOnly.TryParse(j.Tanggal, out var tanggal) &&
+                        tanggal >= DateOnly.FromDateTime(DateTime.Today))
+                    .Select(j => new JadwalItem
+                    {
+                        JadwalKonsultasiId = j.JadwalKonsultasiId,
+                        DosenId = j.DosenId,
+                        NamaDosen = j.NamaDosen,
+                        Tanggal = DateOnly.Parse(j.Tanggal),
+                        JamMulai = TimeOnly.Parse(j.JamMulai),
+                        JamSelesai = TimeOnly.Parse(j.JamSelesai),
+                        Metode = j.Metode,
+                        Lokasi = j.Lokasi,
+                        Keterangan = j.Keterangan,
+                        StatusJadwal = j.StatusJadwal
+                    })
+                    .OrderBy(j => j.Tanggal)
+                    .ThenBy(j => j.JamMulai)
+                    .ToList();
+
+                if (daftarJadwal.Count == 0)
+                {
+                    errorJadwal =
+                        "Belum ada jadwal tersimpan untuk digunakan secara offline.";
+                }
+            }
+            catch (Exception exOffline)
+            {
+                daftarJadwal.Clear();
+
+                errorJadwal =
+                    "Gagal mengambil jadwal offline: " +
+                    exOffline.Message;
+            }
+        }
+        finally
+        {
+            loadingJadwal = false;
+        }
+    }
+
+    private void PilihJadwal(JadwalItem jadwal)
+    {
+        jadwalTerpilih = jadwal;
+        topik = "";
+        deskripsi = "";
+        pesanPengajuan = "";
+    }
+
+    private void TutupForm()
+    {
+        jadwalTerpilih = null;
+        pesanPengajuan = "";
+    }
+
+    // =====================================
+    // PENGAJUAN KONSULTASI
+    // =====================================
+
+    private async Task AjukanKonsultasi()
+    {
+        if (mahasiswaTerpilih == null || jadwalTerpilih == null)
+            return;
+
+        if (string.IsNullOrWhiteSpace(topik)
+            || string.IsNullOrWhiteSpace(deskripsi))
+        {
+            pesanPengajuan = "Topik dan deskripsi wajib diisi.";
+            return;
+        }
+
+        sedangMengirim = true;
+        pesanPengajuan = "";
+
+        try
+        {
+            if (statusKoneksi == "Offline")
+            {
+                await SimpanDraftOffline();
+                return;
+            }
+
+            var data = new
+            {
+                mahasiswaId = mahasiswaTerpilih.MahasiswaId,
+                jadwalKonsultasiId = jadwalTerpilih.JadwalKonsultasiId,
+                topik = topik.Trim(),
+                deskripsi = deskripsi.Trim()
+            };
+
+            var response = await Http.PostAsJsonAsync(
+                "api/Konsultasi", data);
+
+            if (response.IsSuccessStatusCode)
+            {
+                statusKoneksi = "Online";
+                pesanPengajuan =
+                    "Pengajuan konsultasi berhasil dikirim.";
+
+                jadwalTerpilih = null;
+                topik = "";
+                deskripsi = "";
+
+                await MuatJadwal();
+                await MuatRiwayat();
+            }
+            else
+            {
+                var pesan =
+                    await response.Content.ReadAsStringAsync();
+
+                pesanPengajuan = "Pengajuan gagal: " + pesan;
+            }
+        }
+        catch (HttpRequestException)
+        {
+            statusKoneksi = "Offline";
+            await SimpanDraftOffline();
+        }
+        catch (TaskCanceledException)
+        {
+            statusKoneksi = "Offline";
+            await SimpanDraftOffline();
+        }
+        catch (Exception ex)
+        {
+            pesanPengajuan =
+                "Terjadi kesalahan: " + ex.Message;
+        }
+        finally
+        {
+            sedangMengirim = false;
+        }
+    }
+
+    // =====================================
+    // MENYIMPAN DRAFT OFFLINE
+    // =====================================
+
+    private async Task SimpanDraftOffline()
+    {
+        if (mahasiswaTerpilih == null || jadwalTerpilih == null)
+            return;
+
+        try
+        {
+            await OfflineDb.SimpanDraftAsync(new OfflineDraft
+            {
+                MahasiswaId = mahasiswaTerpilih.MahasiswaId,
+                JadwalKonsultasiId =
+                    jadwalTerpilih.JadwalKonsultasiId,
+                Topik = topik.Trim(),
+                Deskripsi = deskripsi.Trim(),
+                TanggalDisimpan =
+                    DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss")
+            });
+
+            pesanPengajuan =
+                "Draft berhasil disimpan di perangkat. " +
+                "Draft menunggu dikirim saat koneksi tersedia.";
+
+            topik = "";
+            deskripsi = "";
+            jadwalTerpilih = null;
+
+            await MuatDraft();
+        }
+        catch (Exception ex)
+        {
+            pesanPengajuan =
+                "Gagal menyimpan draft: " + ex.Message;
+        }
+    }
+
+    // =====================================
+    // MEMUAT DRAFT
+    // =====================================
+
+    private async Task MuatDraft()
+    {
+        if (mahasiswaTerpilih == null)
+            return;
+
+        try
+        {
+            daftarDraft = await OfflineDb.AmbilDraftAsync(
+                mahasiswaTerpilih.MahasiswaId);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(
+                "Gagal memuat draft: " + ex.Message);
+        }
+    }
+
+    // =====================================
+    // SINKRONISASI DRAFT
+    // =====================================
+
+    private async Task SinkronkanDraftAsync()
+    {
+        if (mahasiswaTerpilih == null ||
+            statusKoneksi != "Online" ||
+            sedangSinkronisasiDraft)
+            return;
+
+        sedangSinkronisasiDraft = true;
+        pesanSinkronisasi = "";
+
+        int berhasil = 0;
+        int gagal = 0;
+
+        try
+        {
+            var drafts = await OfflineDb.AmbilDraftAsync(
+                mahasiswaTerpilih.MahasiswaId);
+
+            if (drafts.Count == 0)
+                return;
+
+            foreach (var draft in drafts)
+            {
+                try
+                {
+                    var data = new
+                    {
+                        mahasiswaId = draft.MahasiswaId,
+                        jadwalKonsultasiId = draft.JadwalKonsultasiId,
+                        topik = draft.Topik,
+                        deskripsi = draft.Deskripsi
+                    };
+
+                    var response = await Http.PostAsJsonAsync(
+                        "api/Konsultasi", data);
+
+                    if (response.IsSuccessStatusCode)
+                    {
+                        await OfflineDb.HapusDraftAsync(
+                            draft.DraftId);
+
+                        berhasil++;
+                    }
+                    else
+                    {
+                        gagal++;
+                    }
+                }
+                catch (HttpRequestException)
+                {
+                    statusKoneksi = "Offline";
+                    break;
+                }
+                catch (TaskCanceledException)
+                {
+                    statusKoneksi = "Offline";
+                    break;
+                }
+            }
+
+            await MuatDraft();
+
+            if (berhasil > 0 && gagal == 0)
+            {
+                pesanSinkronisasi =
+                    berhasil + " draft berhasil disinkronkan.";
+            }
+            else if (berhasil > 0 && gagal > 0)
+            {
+                pesanSinkronisasi =
+                    berhasil + " draft berhasil dikirim, " +
+                    gagal + " draft masih tersimpan.";
+            }
+            else if (gagal > 0)
+            {
+                pesanSinkronisasi =
+                    "Draft belum berhasil dikirim. Draft tetap tersimpan.";
+            }
+            else if (statusKoneksi == "Offline")
+            {
+                pesanSinkronisasi =
+                    "Koneksi terputus. Draft yang belum terkirim tetap tersimpan.";
+            }
+        }
+        catch (Exception ex)
+        {
+            pesanSinkronisasi =
+                "Sinkronisasi gagal: " + ex.Message;
+        }
+        finally
+        {
+            sedangSinkronisasiDraft = false;
+        }
+    }
+
+    // =====================================
+    // MEMUAT RIWAYAT KONSULTASI
+    // =====================================
+
+    private async Task MuatRiwayat()
+    {
+        if (mahasiswaTerpilih == null)
+            return;
+
+        loadingRiwayat = true;
+        errorRiwayat = "";
+
+        try
+        {
+            using var cts = new CancellationTokenSource(
+                TimeSpan.FromSeconds(5));
+
+            daftarRiwayat =
+                await Http.GetFromJsonAsync<List<RiwayatItem>>(
+                    $"api/Konsultasi/mahasiswa/{mahasiswaTerpilih.MahasiswaId}",
+                    cts.Token) ?? new();
+
+            statusKoneksi = "Online";
+
+            daftarRiwayat = daftarRiwayat
+                .OrderByDescending(r => r.TanggalPengajuan)
+                .ToList();
+
+            foreach (var item in daftarRiwayat)
+            {
+                await OfflineDb.SimpanRiwayatAsync(
+                    new OfflineKonsultasi
+                    {
+                        KonsultasiId = item.KonsultasiId,
+                        MahasiswaId = item.MahasiswaId,
+                        Topik = item.Topik ?? "",
+                        Deskripsi = item.Deskripsi ?? "",
+                        Tanggal = item.Tanggal.ToString("yyyy-MM-dd"),
+                        JamMulai = item.JamMulai.ToString("HH:mm"),
+                        JamSelesai = item.JamSelesai.ToString("HH:mm"),
+                        Metode = item.Metode ?? "",
+                        Lokasi = item.Lokasi ?? "",
+                        StatusKonsultasi =
+                            item.StatusKonsultasi ?? "",
+                        WaktuCheckIn =
+                            item.WaktuCheckIn?.ToString("O") ?? ""
+                    });
+            }
+
+            await SinkronkanDraftAsync();
+        }
+        catch (Exception ex)
+        {
+            statusKoneksi = "Offline";
+
+            Console.WriteLine(
+                "Gagal mengambil riwayat online: " + ex.Message);
+
+            try
+            {
+                var dataOffline =
+                    await OfflineDb.AmbilRiwayatAsync(
+                        mahasiswaTerpilih.MahasiswaId);
+
+                daftarRiwayat = dataOffline.Select(item => new RiwayatItem
+                {
+                    KonsultasiId = item.KonsultasiId,
+                    MahasiswaId = item.MahasiswaId,
+                    Topik = item.Topik,
+                    Deskripsi = item.Deskripsi,
+                    Tanggal = DateOnly.Parse(item.Tanggal),
+                    JamMulai = TimeOnly.Parse(item.JamMulai),
+                    JamSelesai = TimeOnly.Parse(item.JamSelesai),
+                    Metode = item.Metode,
+                    Lokasi = item.Lokasi,
+                    StatusKonsultasi = item.StatusKonsultasi,
+                    WaktuCheckIn = string.IsNullOrEmpty(item.WaktuCheckIn)
+                        ? null
+                        : DateTime.Parse(item.WaktuCheckIn),
+                    TanggalPengajuan = DateTime.MinValue
+                }).ToList();
+
+                if (daftarRiwayat.Count == 0)
+                {
+                    errorRiwayat =
+                        "Belum ada riwayat tersimpan secara offline.";
+                }
+            }
+            catch (Exception exOffline)
+            {
+                errorRiwayat =
+                    "Gagal mengambil data offline: " +
+                    exOffline.Message;
+            }
+        }
+        finally
+        {
+            loadingRiwayat = false;
+        }
+    }
+
+    // =====================================
+    // CHECK-IN GPS
+    // =====================================
+
+    private async Task CheckInLokasi(RiwayatItem konsultasi)
+    {
+        if (sedangCheckIn)
+            return;
+
+        sedangCheckIn = true;
+        idCheckInAktif = konsultasi.KonsultasiId;
+        idPesanCheckIn = konsultasi.KonsultasiId;
+        pesanCheckIn = "";
+        checkInBerhasil = false;
+
+        try
+        {
+            var lokasi =
+                await LocationService.GetCurrentLocationAsync();
+
+            if (lokasi == null)
+            {
+                throw new Exception(
+                    "Lokasi perangkat tidak berhasil diperoleh.");
+            }
+
+            var request = new
+            {
+                latitude = lokasi.Latitude,
+                longitude = lokasi.Longitude,
+                akurasi = lokasi.Accuracy
+            };
+
+            var response = await Http.PostAsJsonAsync(
+                $"api/Konsultasi/{konsultasi.KonsultasiId}/check-in",
+                request);
+
+            if (response.IsSuccessStatusCode)
+            {
+                statusKoneksi = "Online";
+                checkInBerhasil = true;
+                pesanCheckIn = "Check-in lokasi berhasil.";
+
+                await MuatRiwayat();
+            }
+            else
+            {
+                var isiRespons =
+                    await response.Content.ReadAsStringAsync();
+
+                pesanCheckIn = "Check-in gagal: " + isiRespons;
+            }
+        }
+        catch (Exception ex)
+        {
+            pesanCheckIn = ex.Message;
+        }
+        finally
+        {
+            sedangCheckIn = false;
+            idCheckInAktif = 0;
+        }
+    }
+
+    // =====================================
+    // MODEL DATA
+    // =====================================
+
+    public class MahasiswaItem
+    {
+        public int MahasiswaId { get; set; }
+        public string Nim { get; set; } = "";
+        public string NamaMahasiswa { get; set; } = "";
+        public string Email { get; set; } = "";
+        public int Angkatan { get; set; }
+        public int DosenId { get; set; }
+        public string? NamaDosenWali { get; set; }
+    }
+
+    public class JadwalItem
+    {
+        public int JadwalKonsultasiId { get; set; }
+        public int DosenId { get; set; }
+        public string? NamaDosen { get; set; }
+        public DateOnly Tanggal { get; set; }
+        public TimeOnly JamMulai { get; set; }
+        public TimeOnly JamSelesai { get; set; }
+        public string Metode { get; set; } = "";
+        public string? Lokasi { get; set; }
+        public string? Keterangan { get; set; }
+        public string StatusJadwal { get; set; } = "";
+    }
+
+    public class RiwayatItem
+    {
+        public int KonsultasiId { get; set; }
+        public int MahasiswaId { get; set; }
+        public string Topik { get; set; } = "";
+        public string Deskripsi { get; set; } = "";
+        public DateTime TanggalPengajuan { get; set; }
+        public string StatusKonsultasi { get; set; } = "";
+        public string? AlasanPenolakan { get; set; }
+        public string? CatatanDosen { get; set; }
+
+        public DateOnly Tanggal { get; set; }
+        public TimeOnly JamMulai { get; set; }
+        public TimeOnly JamSelesai { get; set; }
+        public string Metode { get; set; } = "";
+        public string? Lokasi { get; set; }
+
+        public DateTime? WaktuCheckIn { get; set; }
+        public double? LatitudeCheckIn { get; set; }
+        public double? LongitudeCheckIn { get; set; }
+        public double? AkurasiLokasi { get; set; }
+    }
+}

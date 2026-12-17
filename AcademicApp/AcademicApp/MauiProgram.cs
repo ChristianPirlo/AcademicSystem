@@ -2,7 +2,6 @@
 using AcademicApp.Shared.Services;
 using Microsoft.Extensions.Logging;
 using System;
-using System.Net.Http;
 
 namespace AcademicApp
 {
@@ -11,20 +10,44 @@ namespace AcademicApp
         public static MauiApp CreateMauiApp()
         {
             var builder = MauiApp.CreateBuilder();
+
             builder
                 .UseMauiApp<App>()
                 .ConfigureFonts(fonts =>
                 {
-                    fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
+                    fonts.AddFont(
+                        "OpenSans-Regular.ttf",
+                        "OpenSansRegular");
                 });
 
-            // Add device-specific services used by the AcademicApp.Shared project
+            // Device-specific services
             builder.Services.AddSingleton<IFormFactor, FormFactor>();
 
+            // GPS / Geolocation Service
+            builder.Services.AddSingleton<ILocationService, LocationService>();
+
+            builder.Services.AddSingleton<OfflineDatabase>();
+            builder.Services.AddSingleton<IOfflineDatabase>(
+                sp => sp.GetRequiredService<OfflineDatabase>());
+
+            // Blazor WebView
             builder.Services.AddMauiBlazorWebView();
-            builder.Services.AddScoped(sp => new HttpClient
+
+            // HTTP Client untuk mengakses AcademicApi
+            builder.Services.AddScoped(sp =>
             {
-                BaseAddress = new Uri("https://localhost:7186/")
+                var handler = new HttpClientHandler();
+
+#if DEBUG
+                // Untuk sertifikat HTTPS lokal saat pengembangan
+                handler.ServerCertificateCustomValidationCallback =
+                    HttpClientHandler.DangerousAcceptAnyServerCertificateValidator;
+#endif
+
+                return new HttpClient(handler)
+                {
+                    BaseAddress = new Uri("https://10.0.2.2:7186/")
+                };
             });
 
 #if DEBUG

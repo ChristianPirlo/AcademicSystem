@@ -1,0 +1,662 @@
+﻿@page "/dosen-dashboard"
+@using System.Net.Http.Json
+@inject HttpClient Http
+
+<PageTitle>Dashboard Dosen</PageTitle>
+
+<div class="container mt-4">
+    <h2>Dashboard Dosen</h2>
+    <p>Kelola jadwal dan pengajuan konsultasi mahasiswa.</p>
+
+    @if (!string.IsNullOrEmpty(Pesan))
+    {
+        <div class="alert alert-info">@Pesan</div>
+    }
+
+    <div class="card p-3 mb-4">
+        <label class="form-label">Pilih Dosen</label>
+
+        <select class="form-select"
+                value="@DosenIdDipilih"
+                @onchange="UbahDosen">
+            <option value="0">-- Pilih Dosen --</option>
+
+            @foreach (var dosen in DaftarDosen)
+            {
+                <option value="@dosen.DosenId">
+                    @dosen.NamaDosen - @dosen.Prodi
+                </option>
+            }
+        </select>
+    </div>
+
+    @if (DosenIdDipilih > 0)
+    {
+        <!-- FORM TAMBAH JADWAL -->
+        <div class="card p-3 mb-4">
+            <h4>Buat Jadwal Konsultasi</h4>
+            <p>Isi jadwal konsultasi yang ingin dibuka untuk mahasiswa.</p>
+
+            <div class="mb-3">
+                <label class="form-label">Tanggal</label>
+
+                <input type="date"
+                       class="form-control"
+                       min="@TanggalMinimum"
+                       value="@TanggalJadwal"
+                       @onchange="UbahTanggal" />
+            </div>
+
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Jam Mulai</label>
+
+                    <input type="time"
+                           class="form-control"
+                           value="@JamMulai"
+                           @onchange="UbahJamMulai" />
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Jam Selesai</label>
+
+                    <input type="time"
+                           class="form-control"
+                           value="@JamSelesai"
+                           @onchange="UbahJamSelesai" />
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Metode Konsultasi</label>
+
+                <select class="form-select" @bind="Metode">
+                    <option value="TatapMuka">Tatap Muka</option>
+                    <option value="Online">Online</option>
+                </select>
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Lokasi / Link Konsultasi</label>
+
+                <input class="form-control"
+                       @bind="Lokasi"
+                       placeholder="Contoh: Ruang Dosen atau link Google Meet" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Keterangan (Opsional)</label>
+
+                <textarea class="form-control"
+                          @bind="Keterangan"
+                          placeholder="Keterangan tambahan"></textarea>
+            </div>
+
+            <button class="btn btn-primary"
+                    @onclick="TambahJadwal"
+                    disabled="@SedangMenyimpan">
+                @(SedangMenyimpan ? "Menyimpan..." : "Simpan Jadwal")
+            </button>
+        </div>
+
+        <!-- DAFTAR JADWAL -->
+        <h4>Jadwal Konsultasi Saya</h4>
+
+        @if (SedangMemuatJadwal)
+        {
+            <p>Memuat jadwal...</p>
+        }
+        else if (DaftarJadwal.Count == 0)
+        {
+            <div class="alert alert-secondary">
+                Belum ada jadwal konsultasi yang dibuat.
+            </div>
+        }
+        else
+        {
+            @foreach (var jadwal in DaftarJadwal)
+            {
+                <div class="card p-3 mb-3">
+                    <h5>@FormatTanggal(jadwal.Tanggal)</h5>
+
+                    <p>
+                        <strong>Waktu:</strong>
+                        @FormatJam(jadwal.JamMulai) -
+                        @FormatJam(jadwal.JamSelesai)
+                    </p>
+
+                    <p><strong>Metode:</strong> @jadwal.Metode</p>
+                    <p><strong>Lokasi:</strong> @jadwal.Lokasi</p>
+
+                    <p>
+                        <strong>Status:</strong>
+                        <span class="badge bg-primary">
+                            @jadwal.StatusJadwal
+                        </span>
+                    </p>
+
+                    @if (!string.IsNullOrWhiteSpace(jadwal.Keterangan))
+                    {
+                        <p>
+                            <strong>Keterangan:</strong>
+                            @jadwal.Keterangan
+                        </p>
+                    }
+
+                    @if (jadwal.StatusJadwal == "Tersedia")
+                    {
+                        <button class="btn btn-danger"
+                                @onclick="() => HapusJadwal(jadwal)">
+                            Hapus Jadwal
+                        </button>
+                    }
+                </div>
+            }
+        }
+
+        <hr />
+
+        <!-- DAFTAR KONSULTASI -->
+        <h4>Daftar Konsultasi Mahasiswa</h4>
+
+        @if (SedangMemuat)
+        {
+            <p>Memuat data konsultasi...</p>
+        }
+        else if (DaftarKonsultasi.Count == 0)
+        {
+            <div class="alert alert-secondary">
+                Belum ada pengajuan konsultasi.
+            </div>
+        }
+        else
+        {
+            @foreach (var item in DaftarKonsultasi)
+            {
+                <div class="card p-3 mb-3">
+                    <h5>@item.Topik</h5>
+
+                    <p>
+                        <strong>Mahasiswa:</strong>
+                        @item.NamaMahasiswa (@item.Nim)
+                    </p>
+
+                    <p>
+                        <strong>Tanggal:</strong>
+                        @FormatTanggal(item.Tanggal)
+                    </p>
+
+                    <p>
+                        <strong>Waktu:</strong>
+                        @FormatJam(item.JamMulai) -
+                        @FormatJam(item.JamSelesai)
+                    </p>
+
+                    <p><strong>Metode:</strong> @item.Metode</p>
+                    <p><strong>Lokasi:</strong> @item.Lokasi</p>
+                    <p><strong>Deskripsi:</strong> @item.Deskripsi</p>
+
+                    <p>
+                        <strong>Status:</strong>
+                        <span class="badge bg-primary">
+                            @item.StatusKonsultasi
+                        </span>
+                    </p>
+
+                    @if (item.StatusKonsultasi == "Diajukan")
+                    {
+                        <button class="btn btn-success mb-2"
+                                @onclick="() => Setujui(item)">
+                            Setujui
+                        </button>
+
+                        <label class="form-label mt-2">
+                            Alasan Penolakan
+                        </label>
+
+                        <textarea class="form-control mb-2"
+                                  @bind="item.InputAlasan"
+                                  placeholder="Masukkan alasan penolakan">
+                        </textarea>
+
+                        <button class="btn btn-danger"
+                                @onclick="() => Tolak(item)">
+                            Tolak Pengajuan
+                        </button>
+                    }
+
+                    @if (item.StatusKonsultasi == "Disetujui")
+                    {
+                        <label class="form-label">Catatan Dosen</label>
+
+                        <textarea class="form-control mb-2"
+                                  @bind="item.InputCatatan"
+                                  placeholder="Masukkan catatan konsultasi">
+                        </textarea>
+
+                        <button class="btn btn-primary"
+                                @onclick="() => Selesaikan(item)">
+                            Selesaikan Konsultasi
+                        </button>
+                    }
+
+                    @if (item.StatusKonsultasi == "Ditolak")
+                    {
+                        <p>
+                            <strong>Alasan Penolakan:</strong>
+                            @item.AlasanPenolakan
+                        </p>
+                    }
+
+                    @if (item.StatusKonsultasi == "Selesai")
+                    {
+                        <p>
+                            <strong>Catatan Dosen:</strong>
+                            @item.CatatanDosen
+                        </p>
+                    }
+                </div>
+            }
+        }
+    }
+</div>
+
+@code {
+    private List<DosenData> DaftarDosen = new();
+    private List<KonsultasiData> DaftarKonsultasi = new();
+    private List<JadwalData> DaftarJadwal = new();
+
+    private int DosenIdDipilih;
+
+    private bool SedangMemuat;
+    private bool SedangMemuatJadwal;
+    private bool SedangMenyimpan;
+
+    private string Pesan = "";
+
+    // VARIABEL TANGGAL DAN JAM
+    private string TanggalMinimum =>
+        DateTime.Today.ToString("yyyy-MM-dd");
+
+    private string TanggalJadwal =
+        DateTime.Today.AddDays(1).ToString("yyyy-MM-dd");
+
+    private string JamMulai = "09:00";
+    private string JamSelesai = "10:00";
+
+    private string Metode = "TatapMuka";
+    private string Lokasi = "Ruang Dosen";
+    private string Keterangan = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await MuatDosen();
+    }
+
+    // MENGUBAH TANGGAL
+    private void UbahTanggal(ChangeEventArgs e)
+    {
+        TanggalJadwal = e.Value?.ToString() ?? "";
+    }
+
+    // MENGUBAH JAM MULAI
+    private void UbahJamMulai(ChangeEventArgs e)
+    {
+        JamMulai = e.Value?.ToString() ?? "";
+    }
+
+    // MENGUBAH JAM SELESAI
+    private void UbahJamSelesai(ChangeEventArgs e)
+    {
+        JamSelesai = e.Value?.ToString() ?? "";
+    }
+
+    // FORMAT TANGGAL
+    private string FormatTanggal(DateOnly? tanggal)
+    {
+        return tanggal?.ToString("dd-MM-yyyy") ?? "-";
+    }
+
+    // FORMAT JAM
+    private string FormatJam(TimeOnly? jam)
+    {
+        return jam?.ToString("HH:mm") ?? "-";
+    }
+
+    // MEMUAT DATA DOSEN
+    private async Task MuatDosen()
+    {
+        try
+        {
+            DaftarDosen =
+                await Http.GetFromJsonAsync<List<DosenData>>(
+                    "api/Dosen") ?? new();
+        }
+        catch (Exception ex)
+        {
+            Pesan = "Gagal memuat data dosen: " + ex.Message;
+        }
+    }
+
+    // MEMILIH DOSEN
+    private async Task UbahDosen(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out int id))
+        {
+            DosenIdDipilih = id;
+
+            if (id > 0)
+            {
+                await MuatJadwal();
+                await MuatKonsultasi();
+            }
+            else
+            {
+                DaftarJadwal.Clear();
+                DaftarKonsultasi.Clear();
+            }
+        }
+    }
+
+    // MEMUAT JADWAL
+    private async Task MuatJadwal()
+    {
+        SedangMemuatJadwal = true;
+
+        try
+        {
+            var semuaJadwal =
+                await Http.GetFromJsonAsync<List<JadwalData>>(
+                    "api/JadwalKonsultasi") ?? new();
+
+            DaftarJadwal = semuaJadwal
+                .Where(x => x.DosenId == DosenIdDipilih)
+                .OrderBy(x => x.Tanggal)
+                .ThenBy(x => x.JamMulai)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            Pesan = "Gagal memuat jadwal: " + ex.Message;
+        }
+        finally
+        {
+            SedangMemuatJadwal = false;
+        }
+    }
+
+    // TAMBAH JADWAL
+    private async Task TambahJadwal()
+    {
+        if (DosenIdDipilih <= 0)
+        {
+            Pesan = "Pilih dosen terlebih dahulu.";
+            return;
+        }
+
+        if (!DateOnly.TryParse(TanggalJadwal, out var tanggal))
+        {
+            Pesan = "Tanggal tidak valid.";
+            return;
+        }
+
+        if (!TimeOnly.TryParse(JamMulai, out var mulai) ||
+            !TimeOnly.TryParse(JamSelesai, out var selesai))
+        {
+            Pesan = "Jam konsultasi tidak valid.";
+            return;
+        }
+
+        if (tanggal < DateOnly.FromDateTime(DateTime.Today))
+        {
+            Pesan = "Tanggal tidak boleh di masa lalu.";
+            return;
+        }
+
+        if (selesai <= mulai)
+        {
+            Pesan = "Jam selesai harus setelah jam mulai.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(Lokasi))
+        {
+            Pesan = "Lokasi atau link konsultasi wajib diisi.";
+            return;
+        }
+
+        SedangMenyimpan = true;
+
+        try
+        {
+            var data = new
+            {
+                dosenId = DosenIdDipilih,
+                tanggal = tanggal,
+                jamMulai = mulai,
+                jamSelesai = selesai,
+                metode = Metode,
+                lokasi = Lokasi,
+                keterangan = Keterangan
+            };
+
+            var response = await Http.PostAsJsonAsync(
+                "api/JadwalKonsultasi", data);
+
+            if (response.IsSuccessStatusCode)
+            {
+                Pesan = "Jadwal konsultasi berhasil dibuat.";
+
+                TanggalJadwal =
+                    DateTime.Today.AddDays(1).ToString("yyyy-MM-dd");
+
+                JamMulai = "09:00";
+                JamSelesai = "10:00";
+                Metode = "TatapMuka";
+                Lokasi = "Ruang Dosen";
+                Keterangan = "";
+
+                await MuatJadwal();
+            }
+            else
+            {
+                Pesan = await response.Content.ReadAsStringAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            Pesan = "Gagal membuat jadwal: " + ex.Message;
+        }
+        finally
+        {
+            SedangMenyimpan = false;
+        }
+    }
+
+    // HAPUS JADWAL
+    private async Task HapusJadwal(JadwalData jadwal)
+    {
+        if (jadwal.StatusJadwal != "Tersedia")
+        {
+            Pesan = "Jadwal yang sudah digunakan tidak dapat dihapus.";
+            return;
+        }
+
+        try
+        {
+            var response = await Http.DeleteAsync(
+                $"api/JadwalKonsultasi/{jadwal.JadwalKonsultasiId}");
+
+            if (response.IsSuccessStatusCode)
+            {
+                Pesan = "Jadwal berhasil dihapus.";
+                await MuatJadwal();
+            }
+            else
+            {
+                Pesan = await response.Content.ReadAsStringAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            Pesan = "Gagal menghapus jadwal: " + ex.Message;
+        }
+    }
+
+    // MEMUAT KONSULTASI
+    private async Task MuatKonsultasi()
+    {
+        SedangMemuat = true;
+        Pesan = "";
+
+        try
+        {
+            DaftarKonsultasi =
+                await Http.GetFromJsonAsync<List<KonsultasiData>>(
+                    $"api/Konsultasi/dosen/{DosenIdDipilih}") ?? new();
+        }
+        catch (Exception ex)
+        {
+            Pesan = "Gagal memuat konsultasi: " + ex.Message;
+        }
+        finally
+        {
+            SedangMemuat = false;
+        }
+    }
+
+    // MENYETUJUI KONSULTASI
+    private async Task Setujui(KonsultasiData item)
+    {
+        try
+        {
+            var response = await Http.PutAsync(
+                $"api/Konsultasi/{item.KonsultasiId}/setujui",
+                null);
+
+            if (response.IsSuccessStatusCode)
+            {
+                Pesan = "Konsultasi berhasil disetujui.";
+                await MuatKonsultasi();
+                await MuatJadwal();
+            }
+            else
+            {
+                Pesan = await response.Content.ReadAsStringAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            Pesan = "Gagal menyetujui konsultasi: " + ex.Message;
+        }
+    }
+
+    // MENOLAK KONSULTASI
+    private async Task Tolak(KonsultasiData item)
+    {
+        if (string.IsNullOrWhiteSpace(item.InputAlasan))
+        {
+            Pesan = "Alasan penolakan wajib diisi.";
+            return;
+        }
+
+        try
+        {
+            var response = await Http.PutAsJsonAsync(
+                $"api/Konsultasi/{item.KonsultasiId}/tolak",
+                new { alasan = item.InputAlasan });
+
+            if (response.IsSuccessStatusCode)
+            {
+                Pesan = "Pengajuan konsultasi berhasil ditolak.";
+                await MuatKonsultasi();
+                await MuatJadwal();
+            }
+            else
+            {
+                Pesan = await response.Content.ReadAsStringAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            Pesan = "Gagal menolak konsultasi: " + ex.Message;
+        }
+    }
+
+    // MENYELESAIKAN KONSULTASI
+    private async Task Selesaikan(KonsultasiData item)
+    {
+        if (string.IsNullOrWhiteSpace(item.InputCatatan))
+        {
+            Pesan = "Catatan dosen wajib diisi.";
+            return;
+        }
+
+        try
+        {
+            var response = await Http.PutAsJsonAsync(
+                $"api/Konsultasi/{item.KonsultasiId}/selesaikan",
+                new { catatan = item.InputCatatan });
+
+            if (response.IsSuccessStatusCode)
+            {
+                Pesan = "Konsultasi berhasil diselesaikan.";
+                await MuatKonsultasi();
+            }
+            else
+            {
+                Pesan = await response.Content.ReadAsStringAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            Pesan = "Gagal menyelesaikan konsultasi: " + ex.Message;
+        }
+    }
+
+    // MODEL DOSEN
+    public class DosenData
+    {
+        public int DosenId { get; set; }
+        public string NamaDosen { get; set; } = "";
+        public string Prodi { get; set; } = "";
+    }
+
+    // MODEL JADWAL
+    public class JadwalData
+    {
+        public int JadwalKonsultasiId { get; set; }
+        public int DosenId { get; set; }
+        public DateOnly? Tanggal { get; set; }
+        public TimeOnly? JamMulai { get; set; }
+        public TimeOnly? JamSelesai { get; set; }
+        public string Metode { get; set; } = "";
+        public string? Lokasi { get; set; }
+        public string? Keterangan { get; set; }
+        public string StatusJadwal { get; set; } = "";
+    }
+
+    // MODEL KONSULTASI
+    public class KonsultasiData
+    {
+        public int KonsultasiId { get; set; }
+        public int MahasiswaId { get; set; }
+        public string NamaMahasiswa { get; set; } = "";
+        public string Nim { get; set; } = "";
+        public string Topik { get; set; } = "";
+        public string Deskripsi { get; set; } = "";
+
+        public DateOnly? Tanggal { get; set; }
+        public TimeOnly? JamMulai { get; set; }
+        public TimeOnly? JamSelesai { get; set; }
+
+        public string Metode { get; set; } = "";
+        public string? Lokasi { get; set; }
+        public string StatusKonsultasi { get; set; } = "";
+        public string? AlasanPenolakan { get; set; }
+        public string? CatatanDosen { get; set; }
+
+        public string InputAlasan { get; set; } = "";
+        public string InputCatatan { get; set; } = "";
+    }
+}
